@@ -2,9 +2,9 @@
    1. jedes Duell-Spiel kurz gegen den Bot (kein Fehler beim Starten und Klicken),
    2. jedes Brett- und Kartenspiel am Spieltisch kurz mit Bots,
    3. die Raum-Formate mit Bots bis zum Ende (Einzelspiel, Alle gegen alle, Würfelbrett, Turnier),
-      Das Würfelbrett läuft dabei auf dem flachen Brett: ohne Grafikkarte dauert es in 3D rund 20 Minuten,
-   4. ein 3D-Brett startet und zeichnet (kurz),
+   4. 3D: ein Würfelbrett und die 3D-Duelle starten und zeichnen (kurz),
    5. online: Raum beitreten und ein Online-Duell verbinden (eigener Verbindungsserver auf 127.0.0.1:9000).
+   Teil 1 bis 3 laufen ohne 3D (Spiele zeichnen dann flach): GitHub hat keine Grafikkarte, in 3D dauert der Test dort über 20 Minuten.
    Schlägt etwas fehl, endet das Skript mit Fehlercode 1 (GitHub zeigt dann ein rotes X). */
 const path = require('path');
 const {chromium} = require('playwright');
@@ -29,7 +29,7 @@ const errs = (p, what) => { if (p.errs.length) fail(what, [...new Set(p.errs)].s
 
 // 1. Duell-Spiele gegen den Bot: starten, ein paar Sekunden zufällig klicken
 async function duelSmoke(b){
-  const p = await page(b, {clock: true}), ids = await p.evaluate(() => DISC.map(d => d.id));
+  const p = await page(b, {clock: true, flat: true}), ids = await p.evaluate(() => DISC.map(d => d.id));
   for (const id of ids) {
     await p.evaluate(id => { try { pgStop(); ptStop(); } catch(e) {} gen++; cur = null; setBot(true, 1); single(DISC.find(d => d.id === id)); }, id);
     await p.clock.runFor(600);
@@ -47,7 +47,7 @@ async function duelSmoke(b){
 }
 // 2. Brett- und Kartenspiele am Spieltisch mit Bots
 async function tableSmoke(b){
-  const p = await page(b, {clock: true}), ids = await p.evaluate(() => Object.keys(TGAMES));
+  const p = await page(b, {clock: true, flat: true}), ids = await p.evaluate(() => Object.keys(TGAMES));
   for (const id of ids) {
     await p.evaluate(id => { try { pgStop(); ptStop(); } catch(e) {} localStorage.removeItem('qw-party'); menu('home'); const G = TGAMES[id]; PT.mode = 'table'; PT.tg = id; PT.fmt = ''; ptLocal(); PT.pl = PT.pl.slice(0, 1); while (PT.pl.length < Math.max(G.min, Math.min(G.max, 4))) ptAddBot(true); if (G.ns && !G.ns.includes(PT.pl.length)) { while (PT.pl.length < G.ns[0]) ptAddBot(true); } PT.pl[0].watch = false; ptGo(); }, id);
     for (let k = 0; k < 20; k++) {
@@ -65,10 +65,9 @@ async function tableSmoke(b){
 }
 // 3. Raum-Formate mit Bots bis zum Ende
 async function formats(b){
-  const normal = await page(b, {clock: true}), flach = await page(b, {clock: true, flat: true});
+  const p = await page(b, {clock: true, flat: true});
   const runs = [['one', "PT.one = 'p:reakt'; PT.olen = 0;"], ['one', "PT.one = 't:durak'; PT.olen = 0;"], ['one', "PT.one = 'p:bomberman'; PT.olen = 0;"], ['one', "PT.one = 'p:wordle'; PT.olen = 0;"], ['one', "PT.one = 'p:flaggen'; PT.olen = 0;"], ['one', "PT.one = 'p:maulwurf'; PT.olen = 0;"], ['one', "PT.one = 'p:papierkorb'; PT.olen = 0; for (let i = 0; i < 8; i++) ptAddBot(true);"], ['ffa', "PT.ffaN = 2; PT.nch = -3; PT.lenM = 0;"], ['board', "PT.rounds = 2; PT.nch = -1;"], ['tour', "PT.bo = 1; PT.nch = -1;"]];
   for (const [fmt, setup] of runs) {
-    const p = fmt === 'board' ? flach : normal;
     await p.evaluate(([fmt, setup]) => { try { pgStop(); ptStop(); } catch(e) {} localStorage.removeItem('qw-party'); menu('home'); ptLocal(); for (let i = 0; i < 4; i++) ptAddBot(true); PT.fmt = fmt; PT.step = 'games'; eval(setup); PT.pl[0].watch = true; PT.tempo = .6; ptSync(); rmGo(); }, [fmt, setup]);
     let ok = false;
     for (let t = 0; t < 900 && !ok; t++) {
@@ -85,20 +84,23 @@ async function formats(b){
     errs(p, 'Format ' + fmt);
   }
   log('  Formate:', runs.length);
-  await normal.context().close(); await flach.context().close();
+  await p.context().close();
 }
-// 4. ein 3D-Brett startet und zeichnet
-async function brett3d(b){
+// 4. 3D: ein Würfelbrett und die Duelle mit 3D-Bild starten und zeichnen
+async function dreiD(b){
   const p = await page(b);
-  if (!await p.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); })) { log('  3D-Brett: übersprungen, dieser Rechner kann kein WebGL'); return p.context().close(); }
-  await p.evaluate(() => { window.__draw = 0; for (const K of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const n of ['drawElements', 'drawArrays']) { const o = K && K.prototype[n]; if (o) K.prototype[n] = function(){ window.__draw++; return o.apply(this, arguments); }; }
-    ptLocal(); for (let i = 0; i < 3; i++) ptAddBot(true); PT.fmt = 'board'; PT.map = 3; PT.step = 'games'; ptSync(); rmGo(); });
-  let ok = false; const t0 = Date.now();
-  while (Date.now() - t0 < 180000 && !ok) {
-    await p.waitForTimeout(500);
-    ok = await p.evaluate(() => { document.querySelectorAll('.pgrd, #ptro, .pgord button').forEach(x => x.click()); const c = document.querySelector('#pbcam'); return !!c && /Live/.test(c.className) && window.__draw > 0; });
+  if (!await p.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); })) { log('  3D: übersprungen, dieser Rechner kann kein WebGL'); return p.context().close(); }
+  await p.evaluate(() => { window.__draw = 0; for (const K of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const n of ['drawElements', 'drawArrays']) { const o = K && K.prototype[n]; if (o) K.prototype[n] = function(){ window.__draw++; return o.apply(this, arguments); }; } });
+  const bis = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.evaluate(fn)) return Math.round((Date.now() - t0)/1000); await p.waitForTimeout(500); } return -1; };
+  for (const id of ['strasse', 'drift', 'doodle', 'flappy']) {
+    await p.evaluate(id => { gen++; cur = null; window.__draw = 0; setBot(true, 1); single(DISC.find(d => d.id === id)); }, id);
+    const t = await bis(() => { const g = document.querySelector('#go'); if (g && !g.disabled) g.click(); return window.__draw > 3; }, 60000);
+    if (t < 0) fail('3D ' + id, 'zeichnet nicht'); else log('  3D', id, 'da nach', t, 's');
+    errs(p, '3D ' + id);
   }
-  if (!ok) fail('3D-Brett', 'startet nicht'); else log('  3D-Brett: da nach', Math.round((Date.now() - t0)/1000), 's');
+  await p.evaluate(() => { gen++; cur = null; menu('home'); window.__draw = 0; ptLocal(); for (let i = 0; i < 3; i++) ptAddBot(true); PT.fmt = 'board'; PT.map = 3; PT.step = 'games'; ptSync(); rmGo(); });
+  const t = await bis(() => { document.querySelectorAll('.pgrd, #ptro, .pgord button').forEach(x => x.click()); const c = document.querySelector('#pbcam'); return !!c && /Live/.test(c.className) && window.__draw > 0; }, 180000);
+  if (t < 0) fail('3D-Brett', 'startet nicht'); else log('  3D-Brett da nach', t, 's');
   errs(p, '3D-Brett');
   await p.context().close();
 }
@@ -133,9 +135,10 @@ async function online(b){
 
 (async () => {
   const b = await chromium.launch(), t0 = Date.now();
-  for (const [k, fn] of [['duel', duelSmoke], ['table', tableSmoke], ['formats', formats], ['brett3d', brett3d], ['online', online]]) {
-    if (!want(k)) continue; log('▶', k);
+  for (const [k, fn] of [['duel', duelSmoke], ['table', tableSmoke], ['formats', formats], ['3d', dreiD], ['online', online]]) {
+    if (!want(k)) continue; log('▶', k); const t1 = Date.now();
     try { await fn(b); } catch(e) { fail(k, 'abgebrochen: ' + e.message.split('\n')[0]); }
+    log(`${process.env.GITHUB_ACTIONS ? '::notice::' : '  '}${k}: ${Math.round((Date.now() - t1)/1000)} s`);
   }
   await b.close();
   log(`\nFertig in ${Math.round((Date.now() - t0)/1000)} s: ${fails.length ? fails.length + ' Fehler' : 'alles grün'}`);
