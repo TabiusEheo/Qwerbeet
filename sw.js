@@ -3,7 +3,7 @@
 //  - es gibt eine neuere Version     -> neue Seite aus dem Netz, nie die alte
 //  - 3D-Bretter (Ordner teile/)    -> einmal geladen, dann aus dem Speicher; der Dateiname ändert sich mit dem Inhalt
 //  - kein Netz                       -> gespeicherte Seite (alles an einem Gerät läuft auch offline)
-const V = '4a96c4dd4e', VOR = 'qwerbeet-', C = VOR + V, SEITE = './index.html', TEILE = ["basis-c95612ff.js","kern-95f70f6a.js","alpin-55dd3bb8.js","halle-607bd66b.js","wald-fa630051.js","burg-bb097f02.js","vulkan-ae087d97.js","bahnhof-36e9705c.js","casino-b3a0ccfb.js","geist-3909b5a2.js","weltraum-0cab42a8.js","torte-2e5d388d.js","lagune-026bf0f2.js"], ALT = [], CT = VOR + 'teile';
+const V = '6a8ac3fd3d', VOR = 'qwerbeet-', C = VOR + V, SEITE = './index.html', TEILE = ["basis-c95612ff.js","kern-95f70f6a.js","alpin-55dd3bb8.js","halle-607bd66b.js","wald-fa630051.js","burg-bb097f02.js","vulkan-ae087d97.js","bahnhof-36e9705c.js","casino-b3a0ccfb.js","geist-3909b5a2.js","weltraum-0cab42a8.js","torte-2e5d388d.js","lagune-026bf0f2.js"], ALT = [], CT = VOR + 'teile';
 const KLEIN = ['./manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 // Kennung aus dem Seitenkopf lesen (nur die ersten Kilobyte, nicht die ganze Seite)
